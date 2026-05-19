@@ -3,10 +3,13 @@ import { NavLink } from 'react-router-dom';
 import { API_BASE } from '../config';
 
 const NAV = [
-  { to: '/review', label: 'Morning Review' },
-  { to: '/pipeline', label: 'Pipeline' },
+  { to: '/run', label: 'Run Tonight' },
+  { to: '/report', label: 'Morning Report' },
+  { to: '/sync', label: 'CRM Sync' },
+  { to: '/prospects', label: 'Local DB' },
   { to: '/followups', label: 'Follow-Ups' },
   { to: '/runs', label: 'Run Log' },
+  { to: '/settings', label: 'Settings' },
 ];
 
 const styles = {
@@ -15,7 +18,6 @@ const styles = {
     padding: '0 24px',
     display: 'flex',
     alignItems: 'center',
-    gap: 0,
     background: '#0D0D0D',
     position: 'sticky',
     top: 0,
@@ -28,19 +30,16 @@ const styles = {
     letterSpacing: '0.08em',
     textTransform: 'uppercase',
     marginRight: 32,
-    textDecoration: 'none',
     padding: '18px 0',
-    whiteSpace: 'nowrap',
   },
-  links: { display: 'flex', flex: 1, gap: 0 },
+  links: { display: 'flex', flex: 1, gap: 0, flexWrap: 'wrap' },
   link: {
     color: '#777',
     textDecoration: 'none',
     fontSize: 13,
     fontWeight: 500,
-    padding: '18px 16px',
+    padding: '18px 12px',
     borderBottom: '2px solid transparent',
-    transition: 'color 0.15s',
   },
   activeLink: { color: '#F5F5F5', borderBottom: '2px solid #C9A84C' },
   runBtn: {
@@ -54,16 +53,9 @@ const styles = {
     cursor: 'pointer',
     letterSpacing: '0.05em',
     textTransform: 'uppercase',
-    transition: 'opacity 0.15s',
   },
   runBtnRunning: { opacity: 0.6, cursor: 'not-allowed' },
-  statusDot: {
-    display: 'inline-block',
-    width: 7,
-    height: 7,
-    borderRadius: '50%',
-    marginRight: 6,
-  },
+  statusDot: { display: 'inline-block', width: 7, height: 7, borderRadius: '50%', marginRight: 6 },
 };
 
 export default function Navbar() {
@@ -71,7 +63,7 @@ export default function Navbar() {
 
   useEffect(() => {
     const check = () =>
-      fetch(`${API_BASE}/runs/status`)
+      fetch(`${API_BASE}/mvp/runs/status`)
         .then(r => r.json())
         .then(d => setRunning(d.running))
         .catch(() => {});
@@ -83,9 +75,9 @@ export default function Navbar() {
   const triggerRun = async () => {
     if (running) return;
     try {
-      const res = await fetch(`${API_BASE}/runs/trigger`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/mvp/runs/now`, { method: 'POST' });
       if (res.ok) setRunning(true);
-    } catch {}
+    } catch { /* */ }
   };
 
   return (
@@ -96,19 +88,17 @@ export default function Navbar() {
           <NavLink
             key={n.to}
             to={n.to}
-            style={({ isActive }) =>
-              isActive ? { ...styles.link, ...styles.activeLink } : styles.link
-            }
+            style={({ isActive }) => (isActive ? { ...styles.link, ...styles.activeLink } : styles.link)}
           >
             {n.label}
           </NavLink>
         ))}
       </div>
       <button
+        type="button"
         style={running ? { ...styles.runBtn, ...styles.runBtnRunning } : styles.runBtn}
         onClick={triggerRun}
         disabled={running}
-        title={running ? 'Agent is running' : 'Trigger nightly research run now'}
       >
         <span style={{ ...styles.statusDot, background: running ? '#f59e0b' : '#22c55e' }} />
         {running ? 'Running...' : 'Run Now'}

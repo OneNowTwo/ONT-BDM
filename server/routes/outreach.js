@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const db = require('../db/db');
+const settings = require('../services/settings');
 const { sendOutreachEmail } = require('../services/resend');
 
 // GET /api/outreach/:prospectId — get drafts for a prospect
@@ -33,8 +34,13 @@ router.patch('/:id', (req, res) => {
   res.json({ success: true });
 });
 
-// POST /api/outreach/:id/send-email — send approved email via Resend
+// POST /api/outreach/:id/send-email — legacy only (MVP: manual send only)
 router.post('/:id/send-email', async (req, res) => {
+  if (!settings.getBool('ENABLE_LEGACY_SEND') && !settings.getBool('ENABLE_LEGACY_PIPELINE')) {
+    return res.status(403).json({
+      error: 'Automatic email send is disabled. Copy the draft and send manually.',
+    });
+  }
   const draft = db.prepare('SELECT * FROM outreach_drafts WHERE id = ?').get(req.params.id);
   if (!draft) return res.status(404).json({ error: 'Draft not found' });
 

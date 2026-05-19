@@ -36,4 +36,13 @@ if (!prospectCols.includes('research_query')) {
   db.exec('ALTER TABLE prospects ADD COLUMN research_query TEXT');
 }
 
+const mvpSchemaPath = path.join(__dirname, 'schema-mvp.sql');
+if (fs.existsSync(mvpSchemaPath)) {
+  db.exec(fs.readFileSync(mvpSchemaPath, 'utf8'));
+}
+const ppCols = db.prepare('PRAGMA table_info(pipeline_prospects)').all().map(c => c.name);
+if (ppCols.length && !ppCols.includes('follow_up_on')) {
+  db.exec('ALTER TABLE pipeline_prospects ADD COLUMN follow_up_on TEXT');
+}
+
 module.exports = db;

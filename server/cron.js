@@ -187,11 +187,21 @@ function logRun({ rawCount, qualifiedCount, errors, durationMs }) {
  * Schedule nightly run at 2:00am Sydney time
  */
 function startScheduler() {
+  const settings = require('./services/settings');
+  const { runMvpPipeline } = require('./pipeline/mvpPipeline');
+
   cron.schedule('0 2 * * *', () => {
-    console.log('[BDM] Cron triggered — starting nightly pipeline');
-    runNightlyPipeline().catch(err => {
-      console.error('[BDM] Scheduled run failed:', err);
-    });
+    if (settings.getBool('ENABLE_LEGACY_PIPELINE')) {
+      console.log('[BDM] Cron triggered — legacy pipeline');
+      runNightlyPipeline().catch(err => {
+        console.error('[BDM] Scheduled legacy run failed:', err);
+      });
+    } else {
+      console.log('[BDM] Cron triggered — MVP Run Tonight');
+      runMvpPipeline('tonight').catch(err => {
+        console.error('[BDM] Scheduled MVP run failed:', err);
+      });
+    }
   }, {
     timezone: 'Australia/Sydney',
   });

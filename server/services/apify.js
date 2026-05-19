@@ -79,4 +79,4 @@ async function searchLinkedInProfiles(searchQuery, maxResults = 3) {
   }
 }
 
-module.exports = { scrapeLinkedInProfile, searchLinkedInProfiles };
+module.exports = { runActor, scrapeLinkedInProfile, searchLinkedInProfiles };

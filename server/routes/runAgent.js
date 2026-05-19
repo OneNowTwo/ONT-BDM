@@ -3,6 +3,7 @@ const router = express.Router();
 const db = require('../db/db');
 const { runNightlyPipeline } = require('../cron');
 const { requestPipelineCancel } = require('../pipelineCancel');
+const settings = require('../services/settings');
 
 // GET /api/runs — get run history
 router.get('/', (req, res) => {
@@ -12,13 +13,18 @@ router.get('/', (req, res) => {
   res.json({ runs });
 });
 
-// POST /api/runs/trigger — manually trigger a full nightly run
+// POST /api/runs/trigger — legacy pipeline (disabled unless ENABLE_LEGACY_PIPELINE=true)
 router.post('/trigger', async (req, res) => {
+  if (!settings.getBool('ENABLE_LEGACY_PIPELINE')) {
+    return res.status(410).json({
+      error: 'Legacy pipeline disabled. Use POST /api/mvp/runs/now or /api/mvp/runs/tonight',
+    });
+  }
   if (global.agentRunning) {
     return res.status(409).json({ error: 'Agent is already running' });
   }
 
-  res.json({ success: true, message: 'Agent run started. Check /api/runs for status.' });
+  res.json({ success: true, message: 'Legacy agent run started.' });
 
   runNightlyPipeline().catch(err => {
     console.error('[Manual Run] Pipeline error:', err);

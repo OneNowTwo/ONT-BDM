@@ -4,6 +4,7 @@ const cors = require('cors');
 const path = require('path');
 
 const { startScheduler } = require('./cron');
+const settings = require('./services/settings');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -16,6 +17,7 @@ app.use('/api/prospects', require('./routes/prospects'));
 app.use('/api/outreach', require('./routes/outreach'));
 app.use('/api/followups', require('./routes/followups'));
 app.use('/api/runs', require('./routes/runAgent'));
+app.use('/api/mvp', require('./routes/mvp'));
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -44,6 +46,9 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log(`[Server] One Now Two BDM running on http://localhost:${PORT}`);
   startScheduler();
+  console.log(settings.getBool('ENABLE_LEGACY_PIPELINE')
+    ? '[Server] Scheduler: legacy pipeline at 2am AEST'
+    : '[Server] Scheduler: MVP Run Tonight at 2am AEST (legacy pipeline off)');
 });
 
 module.exports = app;
