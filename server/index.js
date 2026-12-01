@@ -9,8 +9,13 @@ const settings = require('./services/settings');
 const app = express();
 const PORT = process.env.PORT || 3001;
 
-app.use(cors());
-app.use(express.json());
+// Same-origin browser requests only. Never expose private CRM API via wildcard CORS.
+// The dashboard uses HTTP-only authenticated sessions.
+app.disable('x-powered-by');
+app.use(express.json({ limit: '64kb' }));
+app.use('/api', require('./middleware/crmAuth').guard);
+app.use('/api/crm', require('./routes/crm'));
+
 
 // API routes
 app.use('/api/prospects', require('./routes/prospects'));
