@@ -61,6 +61,14 @@ export function Home({data}){
 export function Contacts({data}){
  const navigate=useNavigate();
  const [tab,setTab]=useState('All'),[query,setQuery]=useState(''),[sort,setSort]=useState('Recent contact'),[limit,setLimit]=useState(60);
+ const [views,setViews]=useState(()=>{try{const saved=JSON.parse(window.localStorage.getItem('ont-contact-views-v1')||'[]');return Array.isArray(saved)?saved:[]}catch{return []}});
+ const [showSave,setShowSave]=useState(false),[viewName,setViewName]=useState('');
+ function saveView(e){e.preventDefault();const name=viewName.trim();if(!name)return;
+  const next=[...views.filter(v=>v.name!==name),{name,tab,query,sort}].slice(-8);
+  setViews(next);try{window.localStorage.setItem('ont-contact-views-v1',JSON.stringify(next))}catch{}
+  setViewName('');setShowSave(false);
+ }
+ function applyView(v){setTab(v.tab);setQuery(v.query);setSort(v.sort);setLimit(60)}
  const tabs=['All','Hot','Warm','Due review','Nurture'];
  const records=useMemo(()=>{
  const list=data.contacts.filter(c=>{
@@ -76,6 +84,9 @@ export function Contacts({data}){
  return <>
  <Heading eyebrow="RELATIONSHIP MANAGEMENT" title="Contacts" description="Your actual master CRM—every interaction in context, without duplicate outreach." action={<Chip>{data.contacts.length} records</Chip>}/>
  <Tabs options={tabs} value={tab} onChange={t=>{setTab(t);setLimit(60)}}/>
+ <div className="pro-savedviews"><span>MY VIEWS</span>{views.map(v=><button key={v.name} onClick={()=>applyView(v)}>{v.name}</button>)}<button className="pro-saveview-trigger" onClick={()=>setShowSave(x=>!x)}>＋ Save this view</button><small>Saved on this device</small></div>
+ {showSave&&<form className="pro-saveview-form" onSubmit={saveView}><label>View name <input aria-label="Saved view name" value={viewName} maxLength={45} onChange={e=>setViewName(e.target.value)} placeholder="e.g. Warm agency buyers" autoFocus required/></label><button type="submit">Save filter</button><button type="button" onClick={()=>setShowSave(false)}>Cancel</button></form>}
+
  <div className="pro-toolbar"><SearchField value={query} onChange={v=>{setQuery(v);setLimit(60)}} placeholder="Search name, account, role or status…"/><label className="pro-selectwrap">Sort <select value={sort} onChange={e=>setSort(e.target.value)}>{['Recent contact','Name','Company'].map(s=><option key={s}>{s}</option>)}</select></label></div>
  <div className="pro-tablewrap"><table className="pro-table"><thead><tr><th>Contact</th><th>Account</th><th>Status</th><th>Last contact</th><th>Review date</th><th>Priority</th></tr></thead><tbody>{records.slice(0,limit).map(c=><tr key={c.id} onClick={()=>navigate(recordHref('contact',c.id))} tabIndex="0" onKeyDown={e=>{if(e.key==='Enter')navigate(recordHref('contact',c.id))}} role="link"><td><Link to={recordHref('contact',c.id)} onClick={e=>e.stopPropagation()}><Initial name={c.name}/><span><strong>{c.name}</strong><small>{c.role||'—'}</small></span></Link></td><td>{c.company}</td><td><Badge value={c.status}/></td><td>{shortDate(c.lastContact)}</td><td>{shortDate(c.reviewDate)}</td><td><Badge value={c.temperature||'Unrated'}/></td></tr>)}</tbody></table>{!records.length&&<Blank/>}</div>
  <div className="pro-mobile-list">{records.slice(0,limit).map(c=><CardLink key={c.id} to={recordHref('contact',c.id)} title={c.name} subtitle={c.company+' · '+(c.role||c.status)} chip={c.temperature} meta={c.reviewDate?'Review '+shortDate(c.reviewDate):c.status}/>)}</div>
