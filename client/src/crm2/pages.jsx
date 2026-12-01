@@ -1,5 +1,5 @@
 import React,{useMemo,useState} from 'react';
-import {Link} from 'react-router-dom';
+import {Link,useNavigate} from 'react-router-dom';
 import {currency,shortDate,isDue,isNurture,agencyStage,jobStage,AGENCY_STAGES,JOB_STAGES,recordHref,clean,companyId} from './model';
 
 export function Heading({eyebrow,title,description,action}){
@@ -59,6 +59,7 @@ export function Home({data}){
 }
 
 export function Contacts({data}){
+ const navigate=useNavigate();
  const [tab,setTab]=useState('All'),[query,setQuery]=useState(''),[sort,setSort]=useState('Recent contact'),[limit,setLimit]=useState(60);
  const tabs=['All','Hot','Warm','Due review','Nurture'];
  const records=useMemo(()=>{
@@ -76,7 +77,7 @@ export function Contacts({data}){
  <Heading eyebrow="RELATIONSHIP MANAGEMENT" title="Contacts" description="Your actual master CRM—every interaction in context, without duplicate outreach." action={<Chip>{data.contacts.length} records</Chip>}/>
  <Tabs options={tabs} value={tab} onChange={t=>{setTab(t);setLimit(60)}}/>
  <div className="pro-toolbar"><SearchField value={query} onChange={v=>{setQuery(v);setLimit(60)}} placeholder="Search name, account, role or status…"/><label className="pro-selectwrap">Sort <select value={sort} onChange={e=>setSort(e.target.value)}>{['Recent contact','Name','Company'].map(s=><option key={s}>{s}</option>)}</select></label></div>
- <div className="pro-tablewrap"><table className="pro-table"><thead><tr><th>Contact</th><th>Account</th><th>Status</th><th>Last contact</th><th>Review date</th><th>Priority</th></tr></thead><tbody>{records.slice(0,limit).map(c=><tr key={c.id} onClick={()=>window.location.assign(recordHref('contact',c.id))} tabIndex="0" onKeyDown={e=>{if(e.key==='Enter')window.location.assign(recordHref('contact',c.id))}} role="link"><td><Link to={recordHref('contact',c.id)} onClick={e=>e.stopPropagation()}><Initial name={c.name}/><span><strong>{c.name}</strong><small>{c.role||'—'}</small></span></Link></td><td>{c.company}</td><td><Badge value={c.status}/></td><td>{shortDate(c.lastContact)}</td><td>{shortDate(c.reviewDate)}</td><td><Badge value={c.temperature||'Unrated'}/></td></tr>)}</tbody></table>{!records.length&&<Blank/>}</div>
+ <div className="pro-tablewrap"><table className="pro-table"><thead><tr><th>Contact</th><th>Account</th><th>Status</th><th>Last contact</th><th>Review date</th><th>Priority</th></tr></thead><tbody>{records.slice(0,limit).map(c=><tr key={c.id} onClick={()=>navigate(recordHref('contact',c.id))} tabIndex="0" onKeyDown={e=>{if(e.key==='Enter')navigate(recordHref('contact',c.id))}} role="link"><td><Link to={recordHref('contact',c.id)} onClick={e=>e.stopPropagation()}><Initial name={c.name}/><span><strong>{c.name}</strong><small>{c.role||'—'}</small></span></Link></td><td>{c.company}</td><td><Badge value={c.status}/></td><td>{shortDate(c.lastContact)}</td><td>{shortDate(c.reviewDate)}</td><td><Badge value={c.temperature||'Unrated'}/></td></tr>)}</tbody></table>{!records.length&&<Blank/>}</div>
  <div className="pro-mobile-list">{records.slice(0,limit).map(c=><CardLink key={c.id} to={recordHref('contact',c.id)} title={c.name} subtitle={c.company+' · '+(c.role||c.status)} chip={c.temperature} meta={c.reviewDate?'Review '+shortDate(c.reviewDate):c.status}/>)}</div>
  <div className="pro-listfooter"><span>{Math.min(records.length,limit)} of {records.length} contacts</span>{records.length>limit&&<button onClick={()=>setLimit(l=>l+60)}>Load 60 more</button>}</div>
  </>;
