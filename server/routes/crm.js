@@ -22,7 +22,6 @@ function dateValue(value) {
   return [year, m[2].padStart(2,'0'), m[1].padStart(2,'0')].join('-');
 }
 function dollars(v) { return Number(String(v || '').replace(/[^0-9.-]/g,'')) || 0; }
-function quotedStatus(s) { return /quote|consider|pending|open|funding|conditional|hold|delay|green light/i.test(s); }
 
 function parsedContacts(rows) {
   return rows.slice(1).map((r, index) => ({
@@ -88,7 +87,7 @@ function makeToday(contacts, agencies, jobs) {
   for (const c of contacts) {
     if (c.reviewDate && c.reviewDate <= today && classifyReview(c) === 'review') {
       tasks.push({ id:'contact-'+c.id, type:'CRM history review', title:c.name,
-        subtitle:c.company, detail:c.notes.slice(-320), link:'/contacts', priority:3 });
+        subtitle:c.company, detail:c.notes.slice(-320), link:'/contacts', priority:c.reviewDate === today || c.temperature === 'Hot' ? 3 : 5 });
     }
   }
   return tasks.sort((a,b)=>a.priority-b.priority).slice(0,35);
