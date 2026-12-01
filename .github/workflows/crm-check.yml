@@ -1,0 +1,25 @@
+name: ONT CRM checks
+
+on:
+  pull_request:
+    paths:
+      - 'server/**'
+      - 'client/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/crm-check.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install
+        run: npm ci
+      - name: Check backend syntax and production client build
+        run: npm run check
