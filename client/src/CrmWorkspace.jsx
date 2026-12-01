@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import './crm.css';
 import './brand.css';
 import { TodayWorkspace, AgencyWorkspace, RelationshipTimeline } from './Workspaces';
+import PipelineWorkspace from './PipelineWorkspace';
 import { demoData } from './demoData';
 const PUBLIC_PREVIEW = import.meta.env.VITE_PUBLIC_PREVIEW === 'true';
 
@@ -192,7 +193,7 @@ export default function CrmWorkspace() {
       {section==='Today'&&<TodayWorkspace data={data} openJob={i=>setSelected({type:'job',item:i})} openAgency={i=>setSelected({type:'agency',item:i})} openContact={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Contacts'&&<Contacts data={data} onOpen={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Agencies'&&<AgencyWorkspace data={data} onOpen={i=>setSelected({type:'agency',item:i})}/>}
-      {section==='Pipeline'&&<Pipeline data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
+      {section==='Pipeline'&&<PipelineWorkspace data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
       <div className="crm-footer"><span>{PUBLIC_PREVIEW ? "Public UI demonstration · Fictional records only" : "Read-only MVP · Synced from your ONT Google Sheet"}</span>{!PUBLIC_PREVIEW && <a href={data.sheetUrl} target="_blank" rel="noreferrer">Open source spreadsheet <Icon name="external"/></a>}</div>
       <Drawer item={selected?.item} type={selected?.type} close={()=>setSelected(null)}/>
     </>:null}
