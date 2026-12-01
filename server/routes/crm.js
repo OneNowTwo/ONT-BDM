@@ -56,6 +56,59 @@ function parsedJobs(rows) {
     contact:read(x.r,6), nextAction:read(x.r,7), notes:read(x.r,8)
   }));
 }
+
+function parsedActivities(rows) {
+  return rows.slice(17).map((r, index) => ({
+    id: index + 18, date: dateValue(read(r,0)), contact: read(r,1),
+    company: read(r,2), source: read(r,3), channel: read(r,4),
+    outbound: read(r,5), connection: read(r,6), replied: read(r,7),
+    positive: read(r,8), meeting: read(r,9), opportunity: read(r,10),
+    outcome: read(r,11), opportunityValue: dollars(read(r,12)),
+    revenueWon: dollars(read(r,13)), notes: read(r,14)
+  })).filter(a => a.date && a.contact);
+}
+function parsedScorecard(rows) {
+  return rows.slice(1).filter(r => read(r,0)).map((r,index)=>({
+    id:index+19, account:read(r,0), proof:read(r,1),
+    opportunity:read(r,2), stage:read(r,3), nextStep:read(r,4),
+    successMeasure:read(r,5), review:read(r,6)
+  }));
+}
+function parsedMetricSummary(rows) {
+  const out = {};
+  for (const r of rows.slice(3,15)) {
+    const key = read(r,0);
+    if (key) out[key] = read(r,1);
+  }
+  return out;
+}
+function normalizeName(value) {
+  return String(value||'').trim().toLocaleLowerCase('en-AU').replace(/[^a-z0-9]+/g,' ').trim();
+}
+function companyKey(value) { return normalizeName(value).replace(/ /g,'-'); }
+function buildAccounts(contacts, agencies, jobs, activities) {
+  const groups = new Map();
+  const ensure = name => {
+    const key=companyKey(name);
+    if (!key) return null;
+    if (!groups.has(key)) groups.set(key,{
+      id:key, name:String(name).trim(), contacts:[], agencies:[], jobs:[],
+      activityCount:0, lastActivity:null
+    });
+    return groups.get(key);
+  };
+  for (const c of contacts) { const a=ensure(c.company); if(a)a.contacts.push(c.id); }
+  for (const a of agencies) { const g=ensure(a.agency); if(g)g.agencies.push(a.id); }
+  for (const j of jobs) { const g=ensure(j.client); if(g)g.jobs.push(j.id); }
+  for (const e of activities) {
+    const g = groups.get(companyKey(e.company));
+    if(!g)continue;
+    g.activityCount++;
+    if(e.date && (!g.lastActivity || g.lastActivity<e.date))g.lastActivity=e.date;
+  }
+  return [...groups.values()].sort((a,b)=>(b.jobs.length-a.jobs.length)||(b.agencies.length-a.agencies.length)||(b.contacts.length-a.contacts.length)||a.name.localeCompare(b.name));
+}
+
 function classifyReview(c) {
   const status = c.status.toLowerCase();
   if (/hold|closed|pending invite|invited - pending/.test(status)) return 'blocked';
@@ -99,7 +152,7 @@ async function snapshot() {
   if (!email || !key) throw new Error('Google Sheets service account not configured. Set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY.');
   const client = new google.auth.JWT(email, null, key, ['https://www.googleapis.com/auth/spreadsheets.readonly']);
   const sheets = google.sheets({ version:'v4', auth:client });
-  const ranges = ["'CRM'!A1:L", "'Agency Partners'!A7:T56", "'Jobs & Financials'!A1:J24"];
+  const ranges = ["'CRM'!A1:L", "'Agency Partners'!A7:T56", "'Jobs & Financials'!A1:J24", "'BDM Metrics'!A1:O260", "'BDM Scorecard'!A18:G23"];
   const response = await sheets.spreadsheets.values.batchGet({
     spreadsheetId:SHEET_ID, ranges, valueRenderOption:'FORMATTED_VALUE'
   });
@@ -107,17 +160,21 @@ async function snapshot() {
   const contacts = parsedContacts(results[0]?.values || []);
   const agencies = parsedAgencies(results[1]?.values || []);
   const jobs = parsedJobs(results[2]?.values || []);
+  const activities = parsedActivities(results[3]?.values || []);
+  const scorecard = parsedScorecard(results[4]?.values || []);
+  const metricSummary = parsedMetricSummary(results[3]?.values || []);
+  const accounts = buildAccounts(contacts, agencies, jobs, activities);
   const secured = jobs.filter(j=>j.section==='secured').reduce((a,j)=>a+j.value,0);
   const open = jobs.filter(j=>j.section==='open').reduce((a,j)=>a+j.value,0);
   const payload = {
-    source:'Google Sheets — read only', syncedAt:new Date().toISOString(),
+    source:'Google Sheets — read only', version:2, syncedAt:new Date().toISOString(),
     sheetUrl:'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/edit',
     stats:{ contacts:contacts.length, agencies:agencies.length,
       contactedAgencies:agencies.filter(a=>['Sent','Replied','Brief received','Quoted','Won'].includes(a.status)).length,
       agencyReplies:agencies.filter(a=>['Replied','Brief received','Quoted'].includes(a.status)).length,
       secured, open, total:secured+open,
       dueReviews:contacts.filter(c=>c.reviewDate && c.reviewDate <= new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'}) && classifyReview(c)==='review').length },
-    contacts, agencies, jobs,
+    contacts, agencies, jobs, activities, accounts, scorecard, metricSummary,
     today:makeToday(contacts,agencies,jobs)
   };
   cache = payload; cachedAt = Date.now();
