@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import './crm.css';
+import './brand.css';
+import { TodayWorkspace, AgencyWorkspace, RelationshipTimeline } from './Workspaces';
 
 const money = value => new Intl.NumberFormat('en-AU', { style:'currency', currency:'AUD', maximumFractionDigits:0 }).format(value || 0);
 const prettyDate = date => date ? new Date(date+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}) : 'Not scheduled';
@@ -63,7 +65,7 @@ function Drawer({ item, type, close }) {
         <p>{job?item.nextAction:agency?item.nextAction:item.reviewDate?'Review the contact history before considering a follow-up. A review date never authorises an automatic chase.':'Trigger-led nurture; do not fabricate a follow-up date.'}</p></section>
       {agency && <section className="crm-detail-section"><h3>Why this agency</h3><p>{item.fit}</p></section>}
       <section className="crm-detail-section"><h3>{job?'Project notes':agency?'Research & history':'Complete contact notes'}</h3>
-        <p className="crm-preserve-lines">{agency?[item.history,item.notes].filter(Boolean).join('\n\n'):item.notes||'No history recorded.'}</p></section>
+        {job?<p className="crm-preserve-lines">{item.notes||'No notes.'}</p>:<RelationshipTimeline notes={agency?[item.history,item.notes].filter(Boolean).join(' | '):item.notes}/>}</section>
       {!job && !agency && item.linkedinNotes && <section className="crm-detail-section"><h3>LinkedIn history</h3><p>{item.linkedinNotes}</p></section>}
       <p className="crm-footnote">Read-only copy of the live ONT Sheet. Update the master CRM for now.</p>
     </aside></div>;
@@ -184,9 +186,9 @@ export default function CrmWorkspace() {
   if(!session.authenticated)return <Login onLogin={check} configured={session.configured}/>;
   return <Layout page={section} refreshed={data?.syncedAt} onRefresh={reload} onLogout={logout}>
     {loading&&!data?<div className="crm-loading">Loading your live CRM…</div>:error?<div className="crm-error large">{error}<p>Check service-account permission to the ONT CRM spreadsheet. No sample or fabricated client data is shown.</p><button onClick={reload}>Retry</button></div>:data?<>
-      {section==='Today'&&<Today data={data} openJob={i=>setSelected({type:'job',item:i})} openAgency={i=>setSelected({type:'agency',item:i})} openContact={i=>setSelected({type:'contact',item:i})}/>}
+      {section==='Today'&&<TodayWorkspace data={data} openJob={i=>setSelected({type:'job',item:i})} openAgency={i=>setSelected({type:'agency',item:i})} openContact={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Contacts'&&<Contacts data={data} onOpen={i=>setSelected({type:'contact',item:i})}/>}
-      {section==='Agencies'&&<Agencies data={data} onOpen={i=>setSelected({type:'agency',item:i})}/>}
+      {section==='Agencies'&&<AgencyWorkspace data={data} onOpen={i=>setSelected({type:'agency',item:i})}/>}
       {section==='Pipeline'&&<Pipeline data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
       <div className="crm-footer"><span>Read-only MVP · Synced from your ONT Google Sheet</span><a href={data.sheetUrl} target="_blank" rel="noreferrer">Open source spreadsheet <Icon name="external"/></a></div>
       <Drawer item={selected?.item} type={selected?.type} close={()=>setSelected(null)}/>
