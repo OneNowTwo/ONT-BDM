@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import './crm.css';
+import { demoData } from './demoData';
+const PUBLIC_PREVIEW = import.meta.env.VITE_PUBLIC_PREVIEW === 'true';
 
 const money = value => new Intl.NumberFormat('en-AU', { style:'currency', currency:'AUD', maximumFractionDigits:0 }).format(value || 0);
 const prettyDate = date => date ? new Date(date+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}) : 'Not scheduled';
@@ -171,24 +173,25 @@ export default function CrmWorkspace() {
   const [selected,setSelected]=useState(null);
   const section=location.pathname==='/contacts'?'Contacts':location.pathname==='/agencies'?'Agencies':location.pathname==='/pipeline'?'Pipeline':'Today';
   function check() { fetch('/api/crm/session').then(r=>r.json()).then(setSession).catch(()=>setSession({authenticated:false,configured:false})); }
-  useEffect(check,[]);
+  useEffect(()=>{ if(PUBLIC_PREVIEW) { setSession({ authenticated:true, configured:true }); setData(demoData); } else { check(); } },[]);
   async function reload() {
     setLoading(true);setError('');
     try {const r=await fetch('/api/crm/snapshot',{cache:'no-store'});if(r.status===401){setSession({authenticated:false,configured:true});return}
       const d=await r.json();if(!r.ok)throw new Error(d.error||'Unable to load Google Sheet');setData(d);
     }catch(e){setError(e.message)}finally{setLoading(false)}
   }
-  useEffect(()=>{if(session?.authenticated)reload()},[session?.authenticated]);
-  async function logout(){await fetch('/api/crm/logout',{method:'POST'});setSession({authenticated:false,configured:true});setData(null)}
+  useEffect(()=>{if(session?.authenticated && !PUBLIC_PREVIEW)reload()},[session?.authenticated]);
+  async function logout(){if(PUBLIC_PREVIEW)return;await fetch('/api/crm/logout',{method:'POST'});setSession({authenticated:false,configured:true});setData(null)}
   if(session===null)return <div className="crm-loading">Opening ONT workspace…</div>;
   if(!session.authenticated)return <Login onLogin={check} configured={session.configured}/>;
-  return <Layout page={section} refreshed={data?.syncedAt} onRefresh={reload} onLogout={logout}>
+  return <Layout page={section} refreshed={data?.syncedAt} onRefresh={PUBLIC_PREVIEW?()=>{}:reload} onLogout={logout}>
+    {PUBLIC_PREVIEW && <div style={{background:'#3d3020',border:'1px solid #695239',padding:'12px 15px',borderRadius:9,fontSize:12,color:'#f0d5aa',marginBottom:22,lineHeight:1.6}}>UI PREVIEW — Fictional people and projects. Figures illustrate the dashboard; this is not connected to your private CRM.</div>}
     {loading&&!data?<div className="crm-loading">Loading your live CRM…</div>:error?<div className="crm-error large">{error}<p>Check service-account permission to the ONT CRM spreadsheet. No sample or fabricated client data is shown.</p><button onClick={reload}>Retry</button></div>:data?<>
       {section==='Today'&&<Today data={data} openJob={i=>setSelected({type:'job',item:i})} openAgency={i=>setSelected({type:'agency',item:i})} openContact={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Contacts'&&<Contacts data={data} onOpen={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Agencies'&&<Agencies data={data} onOpen={i=>setSelected({type:'agency',item:i})}/>}
       {section==='Pipeline'&&<Pipeline data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
-      <div className="crm-footer"><span>Read-only MVP · Synced from your ONT Google Sheet</span><a href={data.sheetUrl} target="_blank" rel="noreferrer">Open source spreadsheet <Icon name="external"/></a></div>
+      <div className="crm-footer"><span>{PUBLIC_PREVIEW ? "Public UI demonstration · Fictional records only" : "Read-only MVP · Synced from your ONT Google Sheet"}</span>{!PUBLIC_PREVIEW && <a href={data.sheetUrl} target="_blank" rel="noreferrer">Open source spreadsheet <Icon name="external"/></a>}</div>
       <Drawer item={selected?.item} type={selected?.type} close={()=>setSelected(null)}/>
     </>:null}
   </Layout>;
