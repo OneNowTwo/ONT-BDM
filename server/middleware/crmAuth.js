@@ -32,12 +32,17 @@ function guard(req, res, next) {
   if (req.path === '/health') return next();
   if (req.path === '/crm/login' || req.path === '/crm/session' || req.path === '/crm/logout') return next();
   if (!authorized(req)) return res.status(401).json({ error: 'Sign in to ONT CRM first.' });
-  // All existing mutation endpoints are protected by the same session, but
-  // browser cross-origin writes must never be accepted.
+  // This version is intentionally read-only. The old agent endpoints are not
+  // authorised to send emails, change statuses, or write to the Google Sheet.
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.path.startsWith('/crm/')) {
+    return res.status(403).json({ error: 'Legacy write and agent actions are disabled in CRM read-only mode.' });
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
     const origin = req.get('origin');
     const host = req.get('host');
-    if (!origin || !host || new URL(origin).host !== host) {
+    let sameOrigin = false;
+    try { sameOrigin = !!origin && !!host && new URL(origin).host === host; } catch {}
+    if (!sameOrigin) {
       return res.status(403).json({ error: 'Same-origin requests only.' });
     }
   }
