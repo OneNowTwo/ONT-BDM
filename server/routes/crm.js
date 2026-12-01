@@ -186,4 +186,5 @@ router.get('/snapshot', async (req, res) => {
     res.status(503).json({ error:'CRM source unavailable. Check service-account access and Sheet settings.' }); }
 });
 
+router._parsers = { dateValue, dollars, parsedContacts, parsedAgencies, parsedJobs, parsedActivities, parsedScorecard, parsedMetricSummary, companyKey, buildAccounts };
 module.exports = router;
