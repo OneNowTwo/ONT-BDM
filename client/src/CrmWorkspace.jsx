@@ -3,6 +3,7 @@ import { Link, NavLink, useLocation } from 'react-router-dom';
 import './crm.css';
 import './brand.css';
 import { TodayWorkspace, AgencyWorkspace, RelationshipTimeline } from './Workspaces';
+import PipelineWorkspace from './PipelineWorkspace';
 
 const money = value => new Intl.NumberFormat('en-AU', { style:'currency', currency:'AUD', maximumFractionDigits:0 }).format(value || 0);
 const prettyDate = date => date ? new Date(date+'T12:00:00').toLocaleDateString('en-AU',{day:'numeric',month:'short',year:'numeric'}) : 'Not scheduled';
@@ -189,7 +190,7 @@ export default function CrmWorkspace() {
       {section==='Today'&&<TodayWorkspace data={data} openJob={i=>setSelected({type:'job',item:i})} openAgency={i=>setSelected({type:'agency',item:i})} openContact={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Contacts'&&<Contacts data={data} onOpen={i=>setSelected({type:'contact',item:i})}/>}
       {section==='Agencies'&&<AgencyWorkspace data={data} onOpen={i=>setSelected({type:'agency',item:i})}/>}
-      {section==='Pipeline'&&<Pipeline data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
+      {section==='Pipeline'&&<PipelineWorkspace data={data} onOpen={i=>setSelected({type:'job',item:i})}/>}
       <div className="crm-footer"><span>Read-only MVP · Synced from your ONT Google Sheet</span><a href={data.sheetUrl} target="_blank" rel="noreferrer">Open source spreadsheet <Icon name="external"/></a></div>
       <Drawer item={selected?.item} type={selected?.type} close={()=>setSelected(null)}/>
     </>:null}
