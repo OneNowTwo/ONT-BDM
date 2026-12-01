@@ -38,7 +38,7 @@ function Icon({ name }) {
 function Drawer({ item, type, close }) {
   if (!item) return null;
   const agency=type==='agency', job=type==='job';
-  const links=contactLinks(agency?item.email:job?item.contact:item.contact);
+  const links=contactLinks(agency?[item.email,item.linkedin].join(' '):item.contact);
   const name=agency?item.agency:job?item.client:item.name;
   return <div className="crm-scrim" onClick={close}>
     <aside className="crm-drawer" role="dialog" aria-modal="true" aria-label={name} onClick={e=>e.stopPropagation()}>
