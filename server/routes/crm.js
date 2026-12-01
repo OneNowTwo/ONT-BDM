@@ -1,0 +1,133 @@
+const express = require('express');
+const { google } = require('googleapis');
+const auth = require('../middleware/crmAuth');
+
+const router = express.Router();
+const SHEET_ID = process.env.GOOGLE_SHEETS_SPREADSHEET_ID || '1c7Z5RujELg_R1SmQSLlNKBnabdM5LTrZOn8Fa8BA7uw';
+let cache = null;
+let cachedAt = 0;
+
+router.post('/login', auth.login);
+router.post('/logout', auth.logout);
+router.get('/session', auth.session);
+
+const read = (row, i) => String(row?.[i] ?? '').trim();
+function dateValue(value) {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}/.test(String(value))) return String(value).slice(0,10);
+  const m = String(value).match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+  if (!m) return null;
+  const year = m[3].length === 2 ? Number(m[3]) + 2000 : Number(m[3]);
+  if (Number(m[2]) > 12 || Number(m[1]) > 31) return null;
+  return [year, m[2].padStart(2,'0'), m[1].padStart(2,'0')].join('-');
+}
+function dollars(v) { return Number(String(v || '').replace(/[^0-9.-]/g,'')) || 0; }
+function quotedStatus(s) { return /quote|consider|pending|open|funding|conditional|hold|delay|green light/i.test(s); }
+
+function parsedContacts(rows) {
+  return rows.slice(1).map((r, index) => ({
+    id: index + 2, name: read(r,0), company: read(r,1), role: read(r,2),
+    contact: read(r,3), status: read(r,4), lastContact: dateValue(read(r,5)),
+    reviewDate: dateValue(read(r,6)), reviewRaw: read(r,6),
+    notes: read(r,7), linkedinNotes: read(r,8),
+    linkedinStatus: read(r,9), connectedOn: dateValue(read(r,10)),
+    temperature: read(r,11)
+  })).filter(c => !!c.name);
+}
+function parsedAgencies(rows) {
+  return rows.map((r, index) => ({
+    id: index + 7, priority: read(r,0), agency: read(r,1),
+    location: read(r,2), profile: read(r,3), evidence: read(r,4),
+    fit: read(r,5), buyer: read(r,6), email: read(r,7),
+    linkedin: read(r,8), website: read(r,9), portfolio: read(r,10),
+    history: read(r,11), status: read(r,12), lastTouch: dateValue(read(r,13)),
+    reviewDate: dateValue(read(r,14)), nextAction: read(r,15),
+    productionFit: read(r,16), notes: read(r,17)
+  })).filter(a => a.agency);
+}
+function parsedJobs(rows) {
+  // Fixed rows from the user's established source-of-truth sheet.
+  // Data deliberately keeps won and open categories separate.
+  return [
+    ...rows.slice(6,13).map((r,i) => ({ section:'secured', row:i+7, r })),
+    ...rows.slice(17,23).map((r,i) => ({ section:'open', row:i+18, r }))
+  ].filter(x => read(x.r,0)).map(x => ({
+    id:x.row, section:x.section, client:read(x.r,0), project:read(x.r,1),
+    value:dollars(read(x.r,2)), status:read(x.r,3), timing:read(x.r,5),
+    contact:read(x.r,6), nextAction:read(x.r,7), notes:read(x.r,8)
+  }));
+}
+function classifyReview(c) {
+  const status = c.status.toLowerCase();
+  if (/hold|closed|pending invite|invited - pending/.test(status)) return 'blocked';
+  if (/nurture|trigger only|no proactive/.test(status)) return 'trigger';
+  const notes = c.notes.toLowerCase();
+  if (/no (?:generic|automatic|routine) (?:chase|follow.up)|do not (?:pitch|chase|contact)|await.*(?:reply|decision)/.test(notes)) return 'review';
+  return 'review';
+}
+function makeToday(contacts, agencies, jobs) {
+  // No "send this email" automation: dates are review triggers, not permission to chase.
+  const today = new Date().toLocaleDateString('en-CA', { timeZone:'Australia/Sydney', year:'numeric', month:'2-digit', day:'2-digit' });
+  const tasks = [];
+  for (const job of jobs) {
+    if (job.section === 'open' && /(client go.ahead|owner|quoted|funding)/i.test(job.status)) {
+      tasks.push({ id:'job-'+job.id, type:'Opportunity review', title:job.client, subtitle:job.project,
+        detail:job.nextAction, link:'/pipeline?section=open', priority:1 });
+    } else if (job.section === 'secured' && /await|review|requested|approved|delivered/i.test(job.status)) {
+      tasks.push({ id:'job-'+job.id, type:'Delivery / operations', title:job.client,
+        subtitle:job.project, detail:job.nextAction, link:'/pipeline?section=secured', priority:2 });
+    }
+  }
+  for (const agency of agencies) {
+    if (agency.status === 'Replied' && agency.reviewDate && agency.reviewDate <= today) {
+      tasks.push({ id:'agency-'+agency.id, type:'Agency review — not automatic follow-up',
+        title:agency.agency, subtitle:agency.buyer, detail:agency.nextAction,
+        link:'/agencies', priority:2 });
+    }
+  }
+  for (const c of contacts) {
+    if (c.reviewDate && c.reviewDate <= today && classifyReview(c) === 'review') {
+      tasks.push({ id:'contact-'+c.id, type:'CRM history review', title:c.name,
+        subtitle:c.company, detail:c.notes.slice(-320), link:'/contacts', priority:3 });
+    }
+  }
+  return tasks.sort((a,b)=>a.priority-b.priority).slice(0,35);
+}
+async function snapshot() {
+  if (cache && Date.now() - cachedAt < 60000) return cache;
+  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+  const key = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g,'\n');
+  if (!email || !key) throw new Error('Google Sheets service account not configured. Set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY.');
+  const client = new google.auth.JWT(email, null, key, ['https://www.googleapis.com/auth/spreadsheets.readonly']);
+  const sheets = google.sheets({ version:'v4', auth:client });
+  const ranges = ["'CRM'!A1:L", "'Agency Partners'!A7:T56", "'Jobs & Financials'!A1:J24"];
+  const response = await sheets.spreadsheets.values.batchGet({
+    spreadsheetId:SHEET_ID, ranges, valueRenderOption:'FORMATTED_VALUE'
+  });
+  const results = response.data.valueRanges || [];
+  const contacts = parsedContacts(results[0]?.values || []);
+  const agencies = parsedAgencies(results[1]?.values || []);
+  const jobs = parsedJobs(results[2]?.values || []);
+  const secured = jobs.filter(j=>j.section==='secured').reduce((a,j)=>a+j.value,0);
+  const open = jobs.filter(j=>j.section==='open').reduce((a,j)=>a+j.value,0);
+  const payload = {
+    source:'Google Sheets — read only', syncedAt:new Date().toISOString(),
+    sheetUrl:'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/edit',
+    stats:{ contacts:contacts.length, agencies:agencies.length,
+      contactedAgencies:agencies.filter(a=>['Sent','Replied','Brief received','Quoted','Won'].includes(a.status)).length,
+      agencyReplies:agencies.filter(a=>['Replied','Brief received','Quoted'].includes(a.status)).length,
+      secured, open, total:secured+open,
+      dueReviews:contacts.filter(c=>c.reviewDate && c.reviewDate <= new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'}) && classifyReview(c)==='review').length },
+    contacts, agencies, jobs,
+    today:makeToday(contacts,agencies,jobs)
+  };
+  cache = payload; cachedAt = Date.now();
+  return payload;
+}
+router.get('/snapshot', async (req, res) => {
+  try { res.set('Cache-Control','private, no-store'); res.json(await snapshot()); }
+  catch (err) { console.error('[CRM] Snapshot load failed:', err.message);
+    res.status(503).json({ error:'CRM source unavailable. Check service-account access and Sheet settings.' }); }
+});
+
+module.exports = router;
