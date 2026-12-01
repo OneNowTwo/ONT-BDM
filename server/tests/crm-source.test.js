@@ -5,7 +5,7 @@ const { _parsers: p } = require('../routes/crm');
 test('dates and amounts preserve Australian source format',()=>{
  assert.equal(p.dateValue('01/12/26'),'2026-12-01');
  assert.equal(p.dateValue('02/02/2027'),'2027-02-02');
- assert.equal(p.dateValue(''),'null'.replace('null',null));
+ assert.equal(p.dateValue(''),null);
  assert.equal(p.dollars('$2,272.73'),2272.73);
 });
 test('CRM master parser preserves row number, date and followup',()=>{
