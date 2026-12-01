@@ -50,10 +50,12 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`[Server] One Now Two BDM running on http://localhost:${PORT}`);
-  startScheduler();
-  console.log(settings.getBool('ENABLE_LEGACY_PIPELINE')
-    ? '[Server] Scheduler: legacy pipeline at 2am AEST'
-    : '[Server] Scheduler: MVP Run Tonight at 2am AEST (legacy pipeline off)');
+  if (process.env.ENABLE_BDM_AGENT === 'true') {
+    startScheduler();
+    console.log('[Server] Legacy BDM scheduler explicitly enabled');
+  } else {
+    console.log('[Server] Legacy BDM scheduler disabled (CRM read-only mode)');
+  }
 });
 
 module.exports = app;
