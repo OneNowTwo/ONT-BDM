@@ -57,6 +57,15 @@ function parsedJobs(rows) {
   }));
 }
 
+function parsedArchivedJobs(rows) {
+  // Rows 33–38 are the original ARCHIVE — COMPLETED / PAID / LOST section.
+  return rows.slice(32,38).map((r,i)=>({section:'archive',id:i+33,r}))
+    .filter(x=>read(x.r,0)).map(x=>({
+      id:x.id,section:x.section,client:read(x.r,0),project:read(x.r,1),
+      value:dollars(read(x.r,2)),status:read(x.r,3),timing:read(x.r,5),
+      contact:read(x.r,6),nextAction:read(x.r,7),notes:read(x.r,8)
+    }));
+}
 function parsedActivities(rows) {
   return rows.slice(17).map((r, index) => ({
     id: index + 18, date: dateValue(read(r,0)), contact: read(r,1),
@@ -152,18 +161,36 @@ async function snapshot() {
   if (!email || !key) throw new Error('Google Sheets service account not configured. Set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY.');
   const client = new google.auth.JWT(email, null, key, ['https://www.googleapis.com/auth/spreadsheets.readonly']);
   const sheets = google.sheets({ version:'v4', auth:client });
-  const ranges = ["'CRM'!A1:L", "'Agency Partners'!A7:T56", "'Jobs & Financials'!A1:J24", "'BDM Metrics'!A1:O260", "'BDM Scorecard'!A18:G23"];
+  const sourceRanges = [
+    ["BDM SYSTEM","'BDM SYSTEM'!A1:E122"],
+    ["CRM","'CRM'!A1:M513"],
+    ["Agency Partners","'Agency Partners'!A1:T130"],
+    ["LinkedIn Review","'LinkedIn Review'!A1:H451"],
+    ["Follow-Ups","'Follow-Ups'!A1:I200"],
+    ["Hot Leads","'Hot Leads'!A1:I300"],
+    ["Warm Leads","'Warm Leads'!A1:I300"],
+    ["Old Flames","'Old Flames'!A1:O197"],
+    ["Jobs & Financials","'Jobs & Financials'!A1:J196"],
+    ["MARTYN – CALL LIST","'MARTYN – CALL LIST'!A1:R150"],
+    ["CRM Audit","'CRM Audit'!A1:U700"],
+    ["BDM Metrics","'BDM Metrics'!A1:O260"],
+    ["CRM Rules","'CRM Rules'!A1:D46"],
+    ["BDM Scorecard","'BDM Scorecard'!A18:G100"]
+  ];
+  const ranges=sourceRanges.map(([,range])=>range);
   const response = await sheets.spreadsheets.values.batchGet({
     spreadsheetId:SHEET_ID, ranges, valueRenderOption:'FORMATTED_VALUE'
   });
   const results = response.data.valueRanges || [];
-  const contacts = parsedContacts(results[0]?.values || []);
-  const agencies = parsedAgencies(results[1]?.values || []);
-  const jobs = parsedJobs(results[2]?.values || []);
-  const activities = parsedActivities(results[3]?.values || []);
-  const scorecard = parsedScorecard(results[4]?.values || []);
-  const metricSummary = parsedMetricSummary(results[3]?.values || []);
-  const accounts = buildAccounts(contacts, agencies, jobs, activities);
+  const rawSheets=Object.fromEntries(sourceRanges.map(([name],i)=>[name,results[i]?.values||[]]));
+  const contacts = parsedContacts(rawSheets["CRM"]||[]);
+  const agencies = parsedAgencies((rawSheets["Agency Partners"]||[]).slice(6));
+  const jobs = parsedJobs(rawSheets["Jobs & Financials"]||[]);
+  const archivedJobs = parsedArchivedJobs(rawSheets["Jobs & Financials"]||[]);
+  const activities = parsedActivities(rawSheets["BDM Metrics"]||[]);
+  const scorecard = parsedScorecard(rawSheets["BDM Scorecard"]||[]);
+  const metricSummary = parsedMetricSummary(rawSheets["BDM Metrics"]||[]);
+  const accounts = buildAccounts(contacts, agencies, [...jobs,...archivedJobs], activities);
   const secured = jobs.filter(j=>j.section==='secured').reduce((a,j)=>a+j.value,0);
   const open = jobs.filter(j=>j.section==='open').reduce((a,j)=>a+j.value,0);
   const payload = {
@@ -174,7 +201,8 @@ async function snapshot() {
       agencyReplies:agencies.filter(a=>['Replied','Brief received','Quoted'].includes(a.status)).length,
       secured, open, total:secured+open,
       dueReviews:contacts.filter(c=>c.reviewDate && c.reviewDate <= new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'}) && classifyReview(c)==='review').length },
-    contacts, agencies, jobs, activities, accounts, scorecard, metricSummary,
+    contacts, agencies, jobs, archivedJobs, activities, accounts, scorecard, metricSummary,
+    sheets:rawSheets, sourceSheetNames:sourceRanges.map(([name])=>name),
     today:makeToday(contacts,agencies,jobs)
   };
   cache = payload; cachedAt = Date.now();
@@ -186,5 +214,5 @@ router.get('/snapshot', async (req, res) => {
     res.status(503).json({ error:'CRM source unavailable. Check service-account access and Sheet settings.' }); }
 });
 
-router._parsers = { dateValue, dollars, parsedContacts, parsedAgencies, parsedJobs, parsedActivities, parsedScorecard, parsedMetricSummary, companyKey, buildAccounts };
+router._parsers = { dateValue, dollars, parsedContacts, parsedAgencies, parsedJobs, parsedArchivedJobs, parsedActivities, parsedScorecard, parsedMetricSummary, companyKey, buildAccounts };
 module.exports = router;
