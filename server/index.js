@@ -1,10 +1,7 @@
 require('dotenv').config();
 const express = require('express');
-const cors = require('cors');
 const path = require('path');
 
-const { startScheduler } = require('./cron');
-const settings = require('./services/settings');
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -17,12 +14,8 @@ app.use('/api', require('./middleware/crmAuth').guard);
 app.use('/api/crm', require('./routes/crm'));
 
 
-// API routes
-app.use('/api/prospects', require('./routes/prospects'));
-app.use('/api/outreach', require('./routes/outreach'));
-app.use('/api/followups', require('./routes/followups'));
-app.use('/api/runs', require('./routes/runAgent'));
-app.use('/api/mvp', require('./routes/mvp'));
+// Private CRM-only release: legacy outreach, mail, scheduler, database and
+// write-capable endpoints are NOT loaded. They cannot run or be invoked.
 
 // Health check
 app.get('/api/health', (req, res) => {
@@ -50,12 +43,7 @@ app.get('*', (req, res) => {
 
 app.listen(PORT, () => {
   console.log(`[Server] One Now Two BDM running on http://localhost:${PORT}`);
-  if (process.env.ENABLE_BDM_AGENT === 'true') {
-    startScheduler();
-    console.log('[Server] Legacy BDM scheduler explicitly enabled');
-  } else {
-    console.log('[Server] Legacy BDM scheduler disabled (CRM read-only mode)');
-  }
+  console.log('[Server] Private CRM read-only mode; legacy agent is not loaded');
 });
 
 module.exports = app;
