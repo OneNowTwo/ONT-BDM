@@ -36,7 +36,7 @@ function NextStep({type,item,reviewDate}){
  return <div className="pro-nextbox"><div className="pro-panel-label">RECOMMENDED REVIEW</div><p>{text||'No verified next step is recorded.'}</p>{reviewDate&&<small>Calendar review: {shortDate(reviewDate)}</small>}</div>;
 }
 export default function RecordPage({data,type,id,preview}){
- const collection={contact:data.contacts,account:data.accounts,agency:data.agencies,deal:data.jobs}[type]||[];
+ const collection={contact:data.contacts,account:data.accounts,agency:data.agencies,deal:[...data.jobs,...(data.archivedJobs||[])]}[type]||[];
  const item=collection.find(x=>String(x.id)===String(id));
  const [tab,setTab]=useState('Overview');
  const [copied,setCopied]=useState(false);
@@ -59,7 +59,7 @@ export default function RecordPage({data,type,id,preview}){
  return <div className="pro-record">
   <div className="pro-record-breadcrumb"><Link to={back}>‹ {label}s</Link><span>/</span><span>{title}</span></div>
   <div className="pro-recordhero"><div className="pro-recordmain"><div className="pro-recordtop"><Initial name={title}/><div><span className="pro-eyebrow">{label.toUpperCase()} · SOURCE RECORD</span><h1>{title}</h1><p>{sub||'No secondary description recorded'}</p></div></div><div className="pro-recordbadges"><Badge value={state}/>{type==='contact'&&<Badge value={item.temperature||'Unrated'}/>}
-   {type==='deal'&&<Chip tone={item.section==='secured'?'positive':'attention'}>{item.section==='secured'?'Secured / recorded':'Open / contingent'}</Chip>}</div></div>
+   {type==='deal'&&<Chip tone={item.section==='secured'?'positive':'attention'}>{item.section==='secured'?'Secured / recorded':item.section==='archive'?'Historical / archived':'Open / contingent'}</Chip>}</div></div>
    <div className="pro-record-actions">{person.email&&<a href={'mailto:'+person.email} className="pro-solidbtn">Email contact ↗</a>}{person.linkedin&&<a href={person.linkedin} target="_blank" rel="noreferrer" className="pro-ghostbtn">LinkedIn ↗</a>}{person.email&&<button className="pro-ghostbtn" onClick={copyEmail}>{copied?'Email copied':'Copy email'}</button>}{type==='deal'&&<strong className="pro-heroamount">{currency(item.value)}</strong>}</div>
   </div>
   <div className="pro-record-highlights">{type==='contact'?<>{field('Company',item.company)}{field('Last contact',shortDate(item.lastContact))}{field('Next review',shortDate(item.reviewDate))}{field('LinkedIn status',item.linkedinStatus)}</>:
