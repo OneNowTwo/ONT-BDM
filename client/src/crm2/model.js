@@ -29,7 +29,7 @@ export function jobStage(j) {
 }
 export const JOB_STAGES=['Quoted / decision','Go-ahead / scheduling','Held / delayed','Booked / production','Delivered / approval'];
 export function ensureModel(input){
-  const d={...input,contacts:input.contacts||[],agencies:input.agencies||[],jobs:input.jobs||[],activities:input.activities||[],scorecard:input.scorecard||[],metricSummary:input.metricSummary||{},today:input.today||[],stats:input.stats||{}};
+  const d={...input,contacts:input.contacts||[],agencies:input.agencies||[],jobs:input.jobs||[],archivedJobs:input.archivedJobs||[],activities:input.activities||[],scorecard:input.scorecard||[],metricSummary:input.metricSummary||{},today:input.today||[],stats:input.stats||{}};
   if(!d.accounts?.length){
     const map=new Map();
     function take(name,field,id){
@@ -41,7 +41,7 @@ export function ensureModel(input){
     }
     d.contacts.forEach(c=>take(c.company,'contacts',c.id));
     d.agencies.forEach(a=>take(a.agency,'agencies',a.id));
-    d.jobs.forEach(j=>take(j.client,'jobs',j.id));
+    [...d.jobs,...d.archivedJobs].forEach(j=>take(j.client,'jobs',j.id));
     d.accounts=[...map.values()].sort((a,b)=>b.jobs.length-a.jobs.length||b.contacts.length-a.contacts.length||a.name.localeCompare(b.name));
   }
   return d;
@@ -60,7 +60,7 @@ export function relatedRecords(d,type,item){
   return {
     contacts:d.contacts.filter(c=>companyId(c.company)===key && !(type==='contact' && c.id===item.id)),
     agencies:d.agencies.filter(a=>companyId(a.agency)===key && !(type==='agency'&&a.id===item.id)),
-    jobs:d.jobs.filter(j=>companyId(j.client)===key && !(type==='deal'&&j.id===item.id))
+    jobs:[...d.jobs,...(d.archivedJobs||[])].filter(j=>companyId(j.client)===key && !(type==='deal'&&j.id===item.id))
   };
 }
 export function recordHref(type,id){return '/'+({contact:'contacts',account:'companies',agency:'agencies',deal:'deals'}[type]||type)+'/'+encodeURIComponent(id)}
