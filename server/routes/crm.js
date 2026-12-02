@@ -165,13 +165,30 @@ function makeToday(contacts, agencies, jobs) {
   }
   return tasks.sort((a,b)=>a.priority-b.priority).slice(0,35);
 }
+// Read a private, server-side Google Sheets snapshot. The source values live ONLY
+// in Render environment variables (not GitHub or the browser bundle). This is
+// deliberately read-only and a point-in-time snapshot, never a background sync.
+function envSourceSheets() {
+  const count=Number(process.env.CRM_SOURCE_PART_COUNT||0);
+  if(!count)return null;
+  if(!Number.isSafeInteger(count)||count<1||count>150)throw new Error('Invalid private CRM part count.');
+  const parts=[];
+  for(let i=0;i<count;i++){
+    const chunk=process.env['CRM_SOURCE_PART_'+String(i).padStart(3,'0')];
+    if(typeof chunk!=='string'||!chunk)throw new Error('Incomplete private CRM data. Missing part '+i);
+    parts.push(chunk);
+  }
+  const decoded=JSON.parse(parts.join(''));
+  if(!decoded?.sheets || Object.keys(decoded.sheets).length!==14)throw new Error('Private source is missing tabs.');
+  const sheets=decoded.sheets;
+  for(const name of ['CRM','Agency Partners','Jobs & Financials','BDM Metrics','BDM Scorecard']){
+    if(!Array.isArray(sheets[name]))throw new Error('Required private sheet missing: '+name);
+  }
+  return { sheets, capturedAt: decoded.capturedAt || 'Unspecified' };
+}
 async function snapshot() {
   if (cache && Date.now() - cachedAt < 60000) return cache;
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const key = (process.env.GOOGLE_PRIVATE_KEY || '').replace(/\\n/g,'\n');
-  if (!email || !key) throw new Error('Google Sheets service account not configured. Set GOOGLE_SERVICE_ACCOUNT_EMAIL and GOOGLE_PRIVATE_KEY.');
-  const client = new google.auth.JWT(email, null, key, ['https://www.googleapis.com/auth/spreadsheets.readonly']);
-  const sheets = google.sheets({ version:'v4', auth:client });
+  const importedSource=envSourceSheets();
   const sourceRanges = [
     ["BDM SYSTEM","'BDM SYSTEM'!A1:E122"],
     ["CRM","'CRM'!A1:M513"],
@@ -188,12 +205,22 @@ async function snapshot() {
     ["CRM Rules","'CRM Rules'!A1:D46"],
     ["BDM Scorecard","'BDM Scorecard'!A18:G100"]
   ];
-  const ranges=sourceRanges.map(([,range])=>range);
-  const response = await sheets.spreadsheets.values.batchGet({
-    spreadsheetId:SHEET_ID, ranges, valueRenderOption:'FORMATTED_VALUE'
-  });
-  const results = response.data.valueRanges || [];
-  const rawSheets=Object.fromEntries(sourceRanges.map(([name],i)=>[name,results[i]?.values||[]]));
+  let rawSheets;
+  if(importedSource){
+    rawSheets=importedSource.sheets;
+  } else {
+    const email=process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
+    const key=(process.env.GOOGLE_PRIVATE_KEY||'').replace(/\\n/g,'\n');
+    if(!email||!key)throw new Error('Read-only CRM source is not configured.');
+    const client=new google.auth.JWT(email,null,key,['https://www.googleapis.com/auth/spreadsheets.readonly']);
+    const googleSheets=google.sheets({version:'v4',auth:client});
+    const response=await googleSheets.spreadsheets.values.batchGet({
+      spreadsheetId:SHEET_ID,ranges:sourceRanges.map(([,range])=>range),
+      valueRenderOption:'FORMATTED_VALUE'
+    });
+    const results=response.data.valueRanges||[];
+    rawSheets=Object.fromEntries(sourceRanges.map(([name],i)=>[name,results[i]?.values||[]]));
+  }
   const contacts = parsedContacts(rawSheets["CRM"]||[]);
   const agencies = parsedAgencies((rawSheets["Agency Partners"]||[]).slice(6));
   const jobs = parsedJobs(rawSheets["Jobs & Financials"]||[]);
@@ -205,7 +232,9 @@ async function snapshot() {
   const secured = jobs.filter(j=>j.section==='secured').reduce((a,j)=>a+j.value,0);
   const open = jobs.filter(j=>j.section==='open').reduce((a,j)=>a+j.value,0);
   const payload = {
-    source:'Google Sheets — read only', version:2, syncedAt:new Date().toISOString(),
+    source:importedSource?'Google Sheets snapshot — private, read only':'Google Sheets — live, read only', version:2,
+    capturedAt:importedSource?.capturedAt||null,
+    syncedAt:new Date().toISOString(),
     sheetUrl:'https://docs.google.com/spreadsheets/d/'+SHEET_ID+'/edit',
     stats:{ contacts:contacts.length, agencies:agencies.length,
       contactedAgencies:agencies.filter(a=>['Sent','Replied','Brief received','Quoted','Won'].includes(a.status)).length,
