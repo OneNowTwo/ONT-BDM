@@ -8,6 +8,7 @@ import SourceLibrary from './SourceLibrary';
 import LocalDataPanel from './LocalDataPanel';
 import {hasVault} from './vault';
 import './pro.css';
+import './import.css';
 
 const IS_PREVIEW=import.meta.env.VITE_PUBLIC_PREVIEW==='true';
 const NAV=[
