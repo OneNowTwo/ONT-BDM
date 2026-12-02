@@ -137,6 +137,8 @@ export function Deals({data}){
  {view==='Board'?<div className="pro-board pro-deals-board">{stages.map(s=><section className="pro-board-column" key={s}><div className="pro-board-head"><strong>{s}</strong><span>{records.filter(j=>jobStage(j)===s).length}</span></div><div className="pro-board-total">{currency(records.filter(j=>jobStage(j)===s).reduce((n,j)=>n+j.value,0))}</div>{records.filter(j=>jobStage(j)===s).map(j=><Link to={recordHref('deal',j.id)} key={j.id} className="pro-board-card"><strong>{j.client}</strong><small>{j.project}</small><b className="pro-dealvalue">{currency(j.value)}</b><div><Chip tone={j.section==='secured'?'positive':'attention'}>{j.section==='secured'?'Secured':'Open'}</Chip></div></Link>)}</section>)}</div>
  :<div className="pro-listbox">{records.map(j=><CardLink to={recordHref('deal',j.id)} key={j.id} title={j.client} subtitle={j.project} chip={jobStage(j)} amount={j.value}/>)}</div>}
  <div className="pro-notice">This is a recorded pipeline, not a sales forecast. No invented close probability, margin or payment status is displayed.</div>
+ {data.archivedJobs?.length>0&&<><SectionTitle label="Historical / archived jobs" detail="Completed, paid, lost and future-budget records kept separate from the live financial pipeline."/><div className="pro-listbox">{data.archivedJobs.map(j=><CardLink key={j.id} to={recordHref('deal',j.id)} title={j.client} subtitle={j.project} chip={j.status} amount={j.value}/>)}</div></>}
+
  </>;
 }
 
