@@ -255,4 +255,5 @@ router.get('/snapshot', async (req, res) => {
 });
 
 router._parsers = { dateValue, dollars, parsedContacts, parsedAgencies, parsedJobs, parsedArchivedJobs, parsedActivities, parsedScorecard, parsedMetricSummary, companyKey, buildAccounts };
+router._verifySnapshot = async () => { const s=await snapshot(); return { contacts:s.contacts.length, agencies:s.agencies.length, jobs:s.jobs.length, archivedJobs:s.archivedJobs.length, activities:s.activities.length, sourceTabs:Object.keys(s.sheets||{}).length, secured:s.stats.secured, open:s.stats.open }; };
 module.exports = router;
