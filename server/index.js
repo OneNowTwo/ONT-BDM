@@ -11,7 +11,8 @@ const PORT = process.env.PORT || 3001;
 app.disable('x-powered-by');
 app.use(express.json({ limit: '64kb' }));
 app.use('/api', require('./middleware/crmAuth').guard);
-app.use('/api/crm', require('./routes/crm'));
+const crmRouter = require('./routes/crm');
+app.use('/api/crm', crmRouter);
 
 
 // Private CRM-only release: legacy outreach, mail, scheduler, database and
@@ -44,6 +45,8 @@ app.get('*', (req, res) => {
 app.listen(PORT, () => {
   console.log(`[Server] One Now Two BDM running on http://localhost:${PORT}`);
   console.log('[Server] Private CRM read-only mode; legacy agent is not loaded');
+  crmRouter._verifySnapshot().then(counts => console.log('[CRM] Private sheet source verified: '+JSON.stringify(counts)))
+    .catch(e => console.error('[CRM] Private sheet source could not be validated: '+e.message));
 });
 
 module.exports = app;
