@@ -50,11 +50,21 @@ function parsedJobs(rows) {
   return [
     ...rows.slice(6,13).map((r,i) => ({ section:'secured', row:i+7, r })),
     ...rows.slice(17,23).map((r,i) => ({ section:'open', row:i+18, r }))
-  ].filter(x => read(x.r,0)).map(x => ({
-    id:x.row, section:x.section, client:read(x.r,0), project:read(x.r,1),
-    value:dollars(read(x.r,2)), status:read(x.r,3), timing:read(x.r,5),
-    contact:read(x.r,6), nextAction:read(x.r,7), notes:read(x.r,8)
-  }));
+  ].filter(x => read(x.r,0)).map(x => {
+    // Four older secured entries were authored with their timing/contact shifted
+    // one column left. Correct only those known source rows in the *view layer*;
+    // leave the Sheet untouched and retain the original history.
+    const shifted = x.section === 'secured' && [7,8,10,12].includes(x.row);
+    const nextIndex = [7,10].includes(x.row) ? 7 : 6;
+    const noteParts = shifted ? [read(x.r,6),read(x.r,7),read(x.r,8)]
+      : [read(x.r,8)];
+    const nextAction = shifted ? read(x.r,nextIndex) : read(x.r,7);
+    return { id:x.row, section:x.section, client:read(x.r,0),
+      project:read(x.r,1), value:dollars(read(x.r,2)), status:read(x.r,3),
+      timing:read(x.r,shifted?4:5), contact:read(x.r,shifted?5:6),
+      nextAction, notes:noteParts.filter(x=>x && x!==nextAction).join('\n\n')
+    };
+  });
 }
 
 function parsedArchivedJobs(rows) {
@@ -62,8 +72,9 @@ function parsedArchivedJobs(rows) {
   return rows.slice(32,38).map((r,i)=>({section:'archive',id:i+33,r}))
     .filter(x=>read(x.r,0)).map(x=>({
       id:x.id,section:x.section,client:read(x.r,0),project:read(x.r,1),
-      value:dollars(read(x.r,2)),status:read(x.r,3),timing:read(x.r,5),
-      contact:read(x.r,6),nextAction:read(x.r,7),notes:read(x.r,8)
+      value:dollars(read(x.r,2)),status:read(x.r,3),timing:read(x.r,4),
+      contact:read(x.r,5),nextAction:'Historical record — no active follow-up',
+      notes:read(x.r,6)
     }));
 }
 function parsedActivities(rows) {
