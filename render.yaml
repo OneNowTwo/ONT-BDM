@@ -6,6 +6,15 @@ services:
     buildCommand: npm install && npm run build
     startCommand: npm start
     envVars:
+      # Mandatory before this CRM can display private business information.
+      - key: CRM_DASHBOARD_PASSWORD
+        sync: false
+      - key: GOOGLE_SERVICE_ACCOUNT_EMAIL
+        sync: false
+      - key: GOOGLE_PRIVATE_KEY
+        sync: false
+      - key: GOOGLE_SHEETS_SPREADSHEET_ID
+        value: 1c7Z5RujELg_R1SmQSLlNKBnabdM5LTrZOn8Fa8BA7uw
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: APIFY_API_TOKEN
