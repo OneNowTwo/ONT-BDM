@@ -11,7 +11,7 @@
     "build-client": "cd client && npm run build",
     "build": "cd client && npm install --include=dev && npm run build",
     "postinstall": "cd client && npm install --include=dev && npm run build",
-    "check": "node --check server/index.js && node --check server/middleware/crmAuth.js && node --check server/routes/crm.js && node --test server/tests/crm-source.test.js && npm run build-client"
+    "check": "node --check server/index.js && node --check server/middleware/crmAuth.js && node --check server/routes/crm.js && node --test server/tests/*.test.js && npm run build-client"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.39.0",
