@@ -1,75 +1,125 @@
 const crypto = require('crypto');
 
-// Cookie-backed, short-lived session. No API or Sheet data is available until
-// CRM_DASHBOARD_PASSWORD is explicitly configured on the server.
+// Roles are assigned by the server only. The guest role is for interface review,
+// and must never be allowed to read the private CRM Sheets snapshot.
 const SESSION_HOURS = 12;
 const sessions = new Map();
 const rateLimit = new Map();
 
-function password() { return process.env.CRM_DASHBOARD_PASSWORD || ''; }
-function safeEqual(a, b) {
-  const left = crypto.createHash('sha256').update(String(a)).digest();
-  const right = crypto.createHash('sha256').update(String(b)).digest();
-  return crypto.timingSafeEqual(left, right);
+function credentials(role) {
+  if (role === 'owner') return process.env.CRM_DASHBOARD_PASSWORD || '';
+  if (role === 'guest' && process.env.CRM_GUEST_ENABLED !== 'false') {
+    return process.env.CRM_GUEST_PASSWORD || '';
+  }
+  return '';
+}
+function fingerprint(role) {
+  const secret = credentials(role);
+  return secret ? crypto.createHash('sha256').update(role + '\0' + secret).digest('hex') : '';
+}
+function safeEqual(a,b) {
+  const left=crypto.createHash('sha256').update(String(a)).digest();
+  const right=crypto.createHash('sha256').update(String(b)).digest();
+  return crypto.timingSafeEqual(left,right);
 }
 function readCookie(req) {
-  const raw = req.headers.cookie || '';
-  const match = raw.match(/(?:^|;\s*)ont_crm=([^;]+)/);
+  const match=(req.headers.cookie||'').match(/(?:^|;\s*)ont_crm=([a-f0-9]{64})(?:;|$)/);
   return match ? match[1] : '';
 }
-function authorized(req) {
-  const token = readCookie(req);
-  const expiry = sessions.get(token);
-  if (!token || !expiry) return false;
-  if (expiry <= Date.now()) { sessions.delete(token); return false; }
-  return true;
+function sessionInfo(req) {
+  const token=readCookie(req);
+  if(!token)return null;
+  const item=sessions.get(token);
+  if(!item)return null;
+  if(item.expiresAt<=Date.now() || !fingerprint(item.role) ||
+    item.fingerprint!==fingerprint(item.role)) {
+    sessions.delete(token);
+    return null;
+  }
+  return {role:item.role,expiresAt:item.expiresAt};
 }
 function cookieOptions() {
-  return { httpOnly: true, secure: process.env.NODE_ENV === 'production',
-    sameSite: 'strict', path: '/', maxAge: SESSION_HOURS * 3600000 };
+  return {
+    httpOnly:true, secure:process.env.NODE_ENV==='production',
+    sameSite:'strict',path:'/',maxAge:SESSION_HOURS*3600000
+  };
 }
-function guard(req, res, next) {
-  if (req.path === '/health') return next();
-  if (req.path === '/crm/login' || req.path === '/crm/session' || req.path === '/crm/logout') return next();
-  if (!authorized(req)) return res.status(401).json({ error: 'Sign in to ONT CRM first.' });
-  // This version is intentionally read-only. The old agent endpoints are not
-  // authorised to send emails, change statuses, or write to the Google Sheet.
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !req.path.startsWith('/crm/')) {
-    return res.status(403).json({ error: 'Legacy write and agent actions are disabled in CRM read-only mode.' });
+function sameOrigin(req) {
+  const origin=req.get('origin'),host=req.get('host');
+  if(!origin||!host)return false;
+  try {
+    const url=new URL(origin);
+    return ['http:','https:'].includes(url.protocol) && url.host===host;
+  } catch { return false; }
+}
+function noStore(res) {
+  res.set('Cache-Control','no-store, private');
+  res.set('Pragma','no-cache');
+  res.set('Vary','Cookie');
+}
+function guard(req,res,next) {
+  noStore(res);
+  if(req.path==='/health')return next();
+  if(['/crm/login','/crm/session','/crm/logout'].includes(req.path)) {
+    if(req.method==='POST'&&!sameOrigin(req))
+      return res.status(403).json({error:'Same-origin requests only.'});
+    return next();
   }
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) {
-    const origin = req.get('origin');
-    const host = req.get('host');
-    let sameOrigin = false;
-    try { sameOrigin = !!origin && !!host && new URL(origin).host === host; } catch {}
-    if (!sameOrigin) {
-      return res.status(403).json({ error: 'Same-origin requests only.' });
-    }
-  }
+  const user=sessionInfo(req);
+  if(!user)return res.status(401).json({error:'Sign in to ONT CRM first.'});
+  req.crmRole=user.role;
+  // Fail closed: the guest role does not have permission to call any
+  // private API route. It sees only fictional client-side demo records.
+  if(user.role!=='owner')return res.status(403).json({error:'Guest accounts cannot access private CRM data.'});
+  if(!['GET','HEAD','OPTIONS'].includes(req.method) && !req.path.startsWith('/crm/'))
+    return res.status(403).json({error:'Legacy agent and write actions are disabled.'});
+  if(!['GET','HEAD','OPTIONS'].includes(req.method) && !sameOrigin(req))
+    return res.status(403).json({error:'Same-origin requests only.'});
   next();
 }
-function login(req, res) {
-  const ip = req.ip || 'unknown';
-  const state = rateLimit.get(ip) || { attempts: 0, until: 0 };
-  if (Date.now() < state.until) return res.status(429).json({ error: 'Too many attempts. Try again later.' });
-  if (!password()) return res.status(503).json({ error: 'CRM_DASHBOARD_PASSWORD is not configured on the server.' });
-  if (typeof req.body?.password !== 'string' || !safeEqual(req.body.password, password())) {
-    state.attempts += 1;
-    if (state.attempts >= 5) { state.until = Date.now() + 15 * 60 * 1000; state.attempts = 0; }
-    rateLimit.set(ip, state);
-    return res.status(401).json({ error: 'Incorrect password.' });
+function login(req,res) {
+  noStore(res);
+  const ip=req.ip||'unknown';
+  const state=rateLimit.get(ip)||{attempts:0,until:0};
+  if(Date.now()<state.until)
+    return res.status(429).json({error:'Too many attempts. Try again later.'});
+  const role=req.body?.role==='guest'?'guest':req.body?.role==='owner'||req.body?.role==null?'owner':null;
+  const entered=req.body?.password;
+  if(!credentials('owner'))return res.status(503).json({error:'Workspace is not configured.'});
+  if(!role || !credentials(role) || typeof entered!=='string' || !safeEqual(entered,credentials(role))) {
+    state.attempts++;
+    if(state.attempts>=5){state.until=Date.now()+15*60*1000;state.attempts=0;}
+    rateLimit.set(ip,state);
+    return res.status(401).json({error:'Incorrect account or password.'});
   }
   rateLimit.delete(ip);
-  const token = crypto.randomBytes(32).toString('hex');
-  sessions.set(token, Date.now() + SESSION_HOURS * 3600000);
-  res.cookie('ont_crm', token, cookieOptions());
-  res.json({ authenticated: true });
-}
-function logout(req, res) {
+  // Revoke previous session after another sign-in on this browser.
   sessions.delete(readCookie(req));
-  res.clearCookie('ont_crm', cookieOptions());
-  res.json({ authenticated: false });
+  const token=crypto.randomBytes(32).toString('hex');
+  sessions.set(token,{role,fingerprint:fingerprint(role),expiresAt:Date.now()+SESSION_HOURS*3600000});
+  res.cookie('ont_crm',token,cookieOptions());
+  return res.json({authenticated:true,role});
 }
-function session(req, res) { res.json({ authenticated: authorized(req), configured: !!password() }); }
-
-module.exports = { guard, login, logout, session };
+function logout(req,res) {
+  noStore(res);
+  sessions.delete(readCookie(req));
+  res.clearCookie('ont_crm',cookieOptions());
+  return res.json({authenticated:false});
+}
+function session(req,res) {
+  noStore(res);
+  const user=sessionInfo(req);
+  return res.json({
+    authenticated:!!user,
+    role:user?.role||null,
+    configured:!!credentials('owner'),
+    guestAvailable:!!credentials('guest')
+  });
+}
+function requireOwner(req,res,next) {
+  const user=sessionInfo(req);
+  if(!user)return res.status(401).json({error:'Sign in to ONT CRM first.'});
+  if(user.role!=='owner')return res.status(403).json({error:'Owner access required.'});
+  next();
+}
+module.exports={guard,login,logout,session,sessionInfo,requireOwner};
