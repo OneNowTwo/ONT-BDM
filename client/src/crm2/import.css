@@ -34,3 +34,13 @@
 .pro-source-table td{max-width:330px;min-width:85px;white-space:pre-wrap;overflow-wrap:anywhere;vertical-align:top;padding:10px 12px;border-right:1px solid #f0ede6;border-bottom:1px solid #eeeae4;line-height:1.45;color:#54616c}
 .pro-source-rowid{position:sticky;left:0;background:#f6f4ee;color:#87969b!important;font-size:10px;z-index:1;max-width:45px!important;min-width:45px!important}
 @media(max-width:760px){.pro-data-trigger{font-size:0;padding:8px;min-width:30px;max-width:32px;height:31px}.pro-data-trigger:before{content:'⇩';font-size:18px}.pro-local-shade{padding:10px;align-items:flex-end}.pro-local-panel{padding:22px 17px;border-radius:15px 15px 0 0;max-height:91dvh;width:100%}.pro-local-header h2{font-size:32px}.pro-library-tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:5px;scrollbar-width:none}.pro-library-tabs button{white-space:nowrap;flex:none}.pro-source-tablewrap{max-height:60vh}.pro-preview-banner{font-size:10px}}
+
+/* Scoped login roles: the guest account only demonstrates UI using invented records. */
+.pro-login-roles{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin:24px 0 3px}
+.pro-login-roles button{background:#f5f3ed;border:1px solid #dcded8;border-radius:8px;min-height:76px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:6px;padding:12px 14px;text-align:left;color:#566579}
+.pro-login-roles button.selected{background:#e7ebe9;border-color:#61788b;box-shadow:inset 0 0 0 1px #61788b}
+.pro-login-roles button strong{font-size:12px;color:#344960;font-weight:700}
+.pro-login-roles button small{font-size:10px;line-height:1.3;color:#78878b}
+.pro-login-roles button:disabled{opacity:.47}
+.pro-login-expiry{font-size:10px!important;color:#71838c!important;margin-top:13px!important}
+@media(max-width:400px){.pro-login-roles button{padding:11px;min-height:77px}}
