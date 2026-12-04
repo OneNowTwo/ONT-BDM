@@ -248,7 +248,7 @@ async function snapshot() {
   cache = payload; cachedAt = Date.now();
   return payload;
 }
-router.get('/snapshot', async (req, res) => {
+router.get('/snapshot', auth.requireOwner, async (req, res) => {
   try { res.set('Cache-Control','private, no-store'); res.json(await snapshot()); }
   catch (err) { console.error('[CRM] Snapshot load failed:', err.message);
     res.status(503).json({ error:'CRM source unavailable. Check service-account access and Sheet settings.' }); }
