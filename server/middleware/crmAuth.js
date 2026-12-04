@@ -9,6 +9,8 @@ const rateLimit = new Map();
 function credentials(role) {
   if (role === 'owner') return process.env.CRM_DASHBOARD_PASSWORD || '';
   if (role === 'guest' && process.env.CRM_GUEST_ENABLED !== 'false') {
+    const expiry=process.env.CRM_GUEST_EXPIRES_AT;
+    if(expiry && (!Number.isFinite(Date.parse(expiry)) || Date.now()>=Date.parse(expiry)))return '';
     return process.env.CRM_GUEST_PASSWORD || '';
   }
   return '';
@@ -113,7 +115,8 @@ function session(req,res) {
     authenticated:!!user,
     role:user?.role||null,
     configured:!!credentials('owner'),
-    guestAvailable:!!credentials('guest')
+    guestAvailable:!!credentials('guest'),
+    guestExpiresAt:process.env.CRM_GUEST_EXPIRES_AT||null
   });
 }
 function requireOwner(req,res,next) {
